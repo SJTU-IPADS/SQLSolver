@@ -180,7 +180,8 @@ public class OrderbySupport {
 
         // If sortCollations is not equal to newSortCollations, then this node needs to be changed
         if (sortCollations.size() != newSortCollations.size()) {
-          if (newSortCollations.size() == 0) {
+          // TODO: LIMIT n is redundant only if at most n rows can remain after OFFSET.
+          if (newSortCollations.isEmpty() && sort.offset == null && sort.fetch == null) {
             deleteSortLimit(root, node);
           } else {
             replaceNode(root, node, LogicalSort.create(sort.getInput(),

@@ -44,4 +44,16 @@ public class VerificationTest {
       assertEquals(result.toString(), "EQ");
     }
   }
+
+  @Test
+  void constantSortKeyPreservesLimitAndOffset() {
+    final String schema = "CREATE TABLE r (a INT NOT NULL);";
+    final String query = "SELECT a, 1 AS k FROM r";
+    final String ordered = query + " ORDER BY k";
+    assertEquals(VerificationResult.EQ, Verification.verify(ordered, query, schema));
+    for (String clause : List.of(" LIMIT 1", " OFFSET 1", " LIMIT 1 OFFSET 1")) {
+      assertEquals(VerificationResult.NEQ, Verification.verify(ordered + clause, query, schema), clause);
+      assertEquals(VerificationResult.EQ, Verification.verify(ordered + clause, query + clause, schema), clause);
+    }
+  }
 }
