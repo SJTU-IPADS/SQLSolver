@@ -549,6 +549,8 @@ public class OrderbySupport {
     assert (source instanceof Sort);
     RelNode target = plan;
     RelNode result = null;
+    // Track how many rows the current node can emit without exceeding the outer LIMIT.
+    long maxInputRows = 0;
     while (target != source) {
       int numChildren = target.getInputs().size();
       if (numChildren != 1) return null;
@@ -570,10 +572,29 @@ public class OrderbySupport {
           final int targetValue = RexLiteral.intValue(targetLiteral);
           if (targetValue >= sourceValue) {
             result = target;
+            maxInputRows = targetValue;
           }
         }
+      } else if (target instanceof Aggregate aggregate && result != null) {
+        // Each empty grouping set emits one row. Each non-empty set emits at most one per input row.
+        final long emptySets = aggregate.getGroupSets().stream().filter(group -> group.isEmpty()).count();
+        final long nonEmptySets = aggregate.getGroupSets().size() - emptySets;
+        if (maxInputRows < emptySets) {
+          result = null;
+        } else {
+          // With only empty grouping sets, the output size is independent of the input size.
+          maxInputRows = nonEmptySets == 0 ? Long.MAX_VALUE : (maxInputRows - emptySets) / nonEmptySets;
+        }
+      } else if (!(target instanceof Project || target instanceof Filter || target instanceof Calc
+              || target instanceof Window || target instanceof Exchange)) {
+        // Keep the outer LIMIT if this operator might increase the row count.
+        result = null;
       }
       target = target.getInput(0);
+    }
+    // Wait until we reach the inner LIMIT because a lower global aggregate can reduce its output to one row.
+    if (result != null && maxInputRows < RexLiteral.intValue(((Sort) source).fetch)) {
+      return null;
     }
     return result;
 

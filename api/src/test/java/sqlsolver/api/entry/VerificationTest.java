@@ -44,4 +44,24 @@ public class VerificationTest {
       assertEquals(result.toString(), "EQ");
     }
   }
+
+  @Test
+  void nestedLimitAcrossGroupingSets() {
+    final String schema = "CREATE TABLE r (a INT NOT NULL, b INT NOT NULL);";
+    for (String group : List.of("ROLLUP(a)", "CUBE(a)", "GROUPING SETS ((a), ())")) {
+      final String query = "SELECT a FROM (SELECT a FROM r LIMIT 1) AS sub GROUP BY " + group;
+      final String limited = query + " LIMIT 1";
+      assertEquals(VerificationResult.NEQ, Verification.verify(limited, query, schema), limited);
+      assertEquals(VerificationResult.NEQ, Verification.verify(query, limited, schema), limited);
+      final String ordered = query + " ORDER BY a";
+      final String redundant = ordered + " LIMIT 2";
+      assertEquals(VerificationResult.EQ, Verification.verify(redundant, ordered, schema), redundant);
+      assertEquals(VerificationResult.EQ, Verification.verify(ordered, redundant, schema), redundant);
+    }
+
+    final String query = "SELECT a, b FROM (SELECT a, b FROM r LIMIT 2) AS sub "
+            + "GROUP BY GROUPING SETS ((a), (b), ()) ORDER BY a";
+    assertEquals(VerificationResult.NEQ, Verification.verify(query + " LIMIT 4", query, schema));
+    assertEquals(VerificationResult.EQ, Verification.verify(query + " LIMIT 5", query, schema));
+  }
 }
